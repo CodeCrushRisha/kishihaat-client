@@ -60,13 +60,25 @@ export function PaymentBadge({
   paymentStatus,
   className,
 }: {
-  paymentStatus: "unpaid" | "paid" | "failed";
+  paymentStatus: "unpaid" | "paid" | "failed" | "refund_pending";
   className?: string;
 }) {
   const tone =
-    paymentStatus === "paid" ? TONES.green : paymentStatus === "failed" ? TONES.red : TONES.amber;
+    paymentStatus === "paid"
+      ? TONES.green
+      : paymentStatus === "failed"
+        ? TONES.red
+        : paymentStatus === "refund_pending"
+          ? TONES.purple
+          : TONES.amber;
   const label =
-    paymentStatus === "paid" ? "Paid" : paymentStatus === "failed" ? "Failed" : "Unpaid";
+    paymentStatus === "paid"
+      ? "Paid"
+      : paymentStatus === "failed"
+        ? "Failed"
+        : paymentStatus === "refund_pending"
+          ? "Refund Pending"
+          : "Unpaid";
   return (
     <span
       className={cn(

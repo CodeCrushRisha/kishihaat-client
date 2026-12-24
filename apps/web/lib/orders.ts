@@ -44,3 +44,8 @@ export async function getPaymentsByEmail(
     [],
   );
 }
+
+/** Admin: every transaction record. */
+export async function getAllPayments(): Promise<Payment[]> {
+  return apiGet<Payment[]>("/api/payments", []);
+}
