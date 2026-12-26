@@ -5,8 +5,24 @@ import { nextCookies } from "better-auth/next-js";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { BetterAuthPlugin } from "better-auth";
 
-const client = new MongoClient(process.env.MONGODB_URI ?? "mongodb://localhost:27017");
+const MONGODB_URI = process.env.MONGODB_URI ?? "mongodb://localhost:27017";
+const client = new MongoClient(MONGODB_URI);
 const db = client.db(process.env.MONGODB_DB ?? "kishihaat");
+
+/**
+ * The Mongo adapter wraps multi-document writes in a transaction, but a
+ * standalone `mongod` (the local default) rejects them with
+ * "Transaction numbers are only allowed on a replica set member or mongos".
+ *
+ * Localhost URIs therefore run without transactions; anything else (Atlas,
+ * a replica set) keeps them. Set MONGODB_TRANSACTIONS=true|false to override.
+ */
+const useTransactions = (() => {
+  const override = process.env.MONGODB_TRANSACTIONS;
+  if (override === "true") return true;
+  if (override === "false") return false;
+  return !/^mongodb:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(MONGODB_URI);
+})();
 
 /**
  * Server-side password policy for KrishiHaat:
@@ -65,13 +81,20 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 6,
   },
-  socialProviders: {
-    google: {
-      clientId: process.env.GOOGLE_CLIENT_ID ?? "",
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
-    },
-  },
-  database: mongodbAdapter(db, { client }),
+  // Registered only when credentials exist — otherwise better-auth logs a
+  // "missing clientId or clientSecret" warning on every request. The login
+  // form still shows its "not configured yet" toast in that case.
+  ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+    ? {
+        socialProviders: {
+          google: {
+            clientId: process.env.GOOGLE_CLIENT_ID,
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+          },
+        },
+      }
+    : {}),
+  database: mongodbAdapter(db, { client, transaction: useTransactions }),
   user: {
     additionalFields: {
       // Buyer (user) or Farmer group (operator). Never "admin" from sign-up.
