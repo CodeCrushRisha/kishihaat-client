@@ -6,17 +6,8 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { BetterAuthPlugin } from "better-auth";
 
 const MONGODB_URI = process.env.MONGODB_URI ?? "mongodb://localhost:27017";
-const client = new MongoClient(MONGODB_URI);
-const db = client.db(process.env.MONGODB_DB ?? "kishihaat");
+const MONGODB_DB = process.env.MONGODB_DB ?? "kishihaat";
 
-/**
- * The Mongo adapter wraps multi-document writes in a transaction, but a
- * standalone `mongod` (the local default) rejects them with
- * "Transaction numbers are only allowed on a replica set member or mongos".
- *
- * Localhost URIs therefore run without transactions; anything else (Atlas,
- * a replica set) keeps them. Set MONGODB_TRANSACTIONS=true|false to override.
- */
 const useTransactions = (() => {
   const override = process.env.MONGODB_TRANSACTIONS;
   if (override === "true") return true;
@@ -24,17 +15,13 @@ const useTransactions = (() => {
   return !/^mongodb:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(MONGODB_URI);
 })();
 
-/**
- * Server-side password policy for KrishiHaat:
- * at least 6 characters, with one uppercase and one lowercase letter.
- */
 const passwordPolicy = (): BetterAuthPlugin => ({
   id: "password-policy",
   hooks: {
     before: [
       {
-        matcher: (ctx) => ctx.path === "/sign-up/email",
-        handler: createAuthMiddleware(async (ctx) => {
+        matcher: (ctx: any) => ctx.path === "/sign-up/email",
+        handler: createAuthMiddleware(async (ctx: any) => {
           const password = ctx.body?.password;
           if (typeof password !== "string") return;
           if (password.length < 6) {
@@ -58,14 +45,10 @@ const passwordPolicy = (): BetterAuthPlugin => ({
   },
 });
 
-/**
- * Production + dev origins that may talk to this auth instance.
- * Add the deployed domain via BETTER_AUTH_TRUSTED_ORIGINS (comma separated)
- * so cross-origin requests from the live site are accepted.
- */
 const trustedOrigins = [
   "http://localhost:3000",
   "http://127.0.0.1:3000",
+  "https://kishihaat-client.vercel.app",
   ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : []),
   ...(process.env.BETTER_AUTH_TRUSTED_ORIGINS ?? "")
     .split(",")
@@ -73,53 +56,94 @@ const trustedOrigins = [
     .filter(Boolean),
 ];
 
-export const auth = betterAuth({
-  baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
-  secret: process.env.BETTER_AUTH_SECRET,
-  trustedOrigins,
-  emailAndPassword: {
-    enabled: true,
-    minPasswordLength: 6,
-  },
-  // Registered only when credentials exist — otherwise better-auth logs a
-  // "missing clientId or clientSecret" warning on every request. The login
-  // form still shows its "not configured yet" toast in that case.
-  ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
-    ? {
-        socialProviders: {
-          google: {
-            clientId: process.env.GOOGLE_CLIENT_ID,
-            clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-          },
-        },
-      }
-    : {}),
-  database: mongodbAdapter(db, { client, transaction: useTransactions }),
-  user: {
-    additionalFields: {
-      // Buyer (user) or Farmer group (operator). Never "admin" from sign-up.
-      role: { type: "string", defaultValue: "user" },
-      phone: { type: "string", required: false },
-      district: { type: "string", required: false },
-      address: { type: "string", required: false },
-      farmName: { type: "string", required: false },
-      // Only an admin can flip this — never accepted from client input.
-      isVerified: { type: "boolean", defaultValue: false, input: false },
+type AuthCache = {
+  client: MongoClient | null;
+  auth: ReturnType<typeof betterAuth> | null;
+};
+
+const globalForAuth = globalThis as unknown as { __krishiAuth?: AuthCache };
+const cache: AuthCache = (globalForAuth.__krishiAuth ??= {
+  client: null,
+  auth: null,
+});
+
+function createAuth() {
+  const client = new MongoClient(MONGODB_URI, {
+    serverSelectionTimeoutMS: 10000,
+    connectTimeoutMS: 10000,
+    maxPoolSize: 5,
+    minPoolSize: 0,
+  });
+
+  const reset = () => {
+    cache.client = null;
+    cache.auth = null;
+  };
+  client.on("topologyClosed", reset);
+  client.on("close", reset);
+
+  const db = client.db(MONGODB_DB);
+
+  const auth = betterAuth({
+    baseURL: process.env.BETTER_AUTH_URL ?? "https://kishihaat-client.vercel.app",
+    secret: process.env.BETTER_AUTH_SECRET,
+    trustedOrigins,
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 6,
     },
-  },
-  databaseHooks: {
-    user: {
-      create: {
-        // Server-side role check: anything other than "operator" is saved as "user".
-        before: async (user) => ({
-          data: {
-            ...user,
-            role: user.role === "operator" ? "operator" : "user",
-            isVerified: false,
+    ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+      ? {
+          socialProviders: {
+            google: {
+              clientId: process.env.GOOGLE_CLIENT_ID,
+              clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+            },
           },
-        }),
+        }
+      : {}),
+    database: mongodbAdapter(db, { client, transaction: useTransactions }),
+    user: {
+      additionalFields: {
+        role: { type: "string", defaultValue: "user", input: false },
+        phone: { type: "string", required: false },
+        district: { type: "string", required: false },
+        address: { type: "string", required: false },
+        farmName: { type: "string", required: false },
+        isVerified: { type: "boolean", defaultValue: false, input: false },
       },
     },
-  },
-  plugins: [passwordPolicy(), nextCookies()],
-});
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user: any) => ({
+            data: {
+              ...user,
+              role: user.role === "operator" ? "operator" : "user",
+              isVerified: false,
+            },
+          }),
+        },
+      },
+    },
+    advanced: {
+      defaultCookieAttributes: {
+        sameSite: "none",
+        secure: true,
+        httpOnly: true,
+      },
+    },
+    plugins: [passwordPolicy(), nextCookies()],
+  });
+
+  cache.client = client;
+  cache.auth = auth;
+  return auth;
+}
+
+export function getAuth() {
+  if (cache.auth) return cache.auth;
+  return createAuth();
+}
+
+export const auth = getAuth();
