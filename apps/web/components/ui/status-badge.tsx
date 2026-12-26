@@ -25,7 +25,7 @@ const ORDER_TONES: Record<OrderStatus, { label: string; tone: Tone }> = {
   dispatched: { label: "Dispatched", tone: "blue" },
   delivered: { label: "Delivered", tone: "purple" },
   cancelled: { label: "Cancelled", tone: "slate" },
-  refund_pending: { label: "Refund Pending", tone: "red" },
+  failed: { label: "Failed", tone: "red" },
 };
 
 /** Consistent status badge colours across every dashboard. */

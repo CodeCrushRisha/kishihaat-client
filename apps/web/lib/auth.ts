@@ -42,9 +42,25 @@ const passwordPolicy = (): BetterAuthPlugin => ({
   },
 });
 
+/**
+ * Production + dev origins that may talk to this auth instance.
+ * Add the deployed domain via BETTER_AUTH_TRUSTED_ORIGINS (comma separated)
+ * so cross-origin requests from the live site are accepted.
+ */
+const trustedOrigins = [
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : []),
+  ...(process.env.BETTER_AUTH_TRUSTED_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
+    .filter(Boolean),
+];
+
 export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
   secret: process.env.BETTER_AUTH_SECRET,
+  trustedOrigins,
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 6,
@@ -72,7 +88,7 @@ export const auth = betterAuth({
     user: {
       create: {
         // Server-side role check: anything other than "operator" is saved as "user".
-        before: (user) => ({
+        before: async (user) => ({
           data: {
             ...user,
             role: user.role === "operator" ? "operator" : "user",

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type LucideIcon } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   CreditCard,
@@ -10,6 +10,7 @@ import {
   House,
   LayoutDashboard,
   LogOut,
+  type LucideIcon,
   Menu,
   Package,
   Plus,

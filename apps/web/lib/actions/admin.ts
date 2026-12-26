@@ -2,12 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { apiSend } from "@/lib/api";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, type SessionUser } from "@/lib/session";
 import { updateUserVerification } from "@/lib/users";
 
 type ActionResult = { ok: true } | { ok: false; error: string };
 
-async function requireAdmin() {
+async function requireAdmin(): Promise<{ error: string } | { user: SessionUser }> {
   const user = await getSessionUser();
   if (!user) return { error: "Your session expired. Please log in again." };
   if (user.role !== "admin") return { error: "Only admins can do that." };

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { apiSend } from "@/lib/api";
 import { getBatchById, getCrops } from "@/lib/batches";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, type SessionUser } from "@/lib/session";
 
 export type BatchFormValues = {
   cropId: string;
@@ -20,7 +20,7 @@ export type BatchFormValues = {
 
 type ActionResult = { ok: true } | { ok: false; error: string };
 
-async function requireOperator() {
+async function requireOperator(): Promise<{ error: string } | { user: SessionUser }> {
   const user = await getSessionUser();
   if (!user) return { error: "Your session expired. Please log in again." };
   if (user.role !== "operator") return { error: "Only operators can manage batches." };

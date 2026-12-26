@@ -85,3 +85,21 @@ export type Payment = {
 };
 
 export type ChartPoint = { label: string; value: number };
+
+/**
+ * Local declaration of the BetterAuth `user.additionalFields` (mirrors
+ * lib/auth.ts). `lib/auth-client.ts` feeds this to `inferAdditionalFields`
+ * instead of inferring from the server auth object — this better-auth
+ * version erases additionalFields from `typeof auth`, which left
+ * signUp.email / updateUser rejecting role, phone, district, …
+ */
+export type AuthUserFieldsSchema = {
+  user: {
+    role: { type: "string"; defaultValue: "user" };
+    phone: { type: "string"; required: false };
+    district: { type: "string"; required: false };
+    address: { type: "string"; required: false };
+    farmName: { type: "string"; required: false };
+    isVerified: { type: "boolean"; defaultValue: false; input: false };
+  };
+};
