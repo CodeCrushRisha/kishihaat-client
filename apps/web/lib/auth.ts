@@ -35,13 +35,16 @@ const cache: AuthCache = (globalForAuth.__krishiAuth ??= {
   auth: null,
 });
 
-function createAuth(): ReturnType<typeof betterAuth> {
+async function createAuth(): Promise<ReturnType<typeof betterAuth>> {
   const client = new MongoClient(MONGODB_URI, {
     serverSelectionTimeoutMS: 10000,
     connectTimeoutMS: 10000,
     maxPoolSize: 5,
     minPoolSize: 0,
   });
+
+  // BetterAuth তৈরির আগে কানেকশন await করুন — TopologyClosedError প্রতিরোধ করে
+  await client.connect();
 
   const reset = () => {
     cache.client = null;
@@ -109,9 +112,7 @@ function createAuth(): ReturnType<typeof betterAuth> {
   return cache.auth;
 }
 
-export function getAuth(): ReturnType<typeof betterAuth> {
+export async function getAuth(): Promise<ReturnType<typeof betterAuth>> {
   if (cache.auth) return cache.auth;
   return createAuth();
 }
-
-export const auth = getAuth();
