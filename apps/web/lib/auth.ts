@@ -2,8 +2,6 @@ import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { MongoClient } from "mongodb";
 import { nextCookies } from "better-auth/next-js";
-import { APIError, createAuthMiddleware } from "better-auth/api";
-import type { BetterAuthPlugin } from "better-auth";
 
 const MONGODB_URI = process.env.MONGODB_URI ?? "mongodb://localhost:27017";
 const MONGODB_DB = process.env.MONGODB_DB ?? "kishihaat";
@@ -14,36 +12,6 @@ const useTransactions = (() => {
   if (override === "false") return false;
   return !/^mongodb:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(MONGODB_URI);
 })();
-
-const passwordPolicy = (): BetterAuthPlugin => ({
-  id: "password-policy",
-  hooks: {
-    before: [
-      {
-        matcher: (ctx: any) => ctx.path === "/sign-up/email",
-        handler: createAuthMiddleware(async (ctx: any) => {
-          const password = ctx.body?.password;
-          if (typeof password !== "string") return;
-          if (password.length < 6) {
-            throw new APIError("BAD_REQUEST", {
-              message: "Password must be at least 6 characters long.",
-            });
-          }
-          if (!/[A-Z]/.test(password)) {
-            throw new APIError("BAD_REQUEST", {
-              message: "Password must contain at least one uppercase letter.",
-            });
-          }
-          if (!/[a-z]/.test(password)) {
-            throw new APIError("BAD_REQUEST", {
-              message: "Password must contain at least one lowercase letter.",
-            });
-          }
-        }),
-      },
-    ],
-  },
-});
 
 const trustedOrigins = [
   "http://localhost:3000",
@@ -67,7 +35,7 @@ const cache: AuthCache = (globalForAuth.__krishiAuth ??= {
   auth: null,
 });
 
-function createAuth() {
+function createAuth(): ReturnType<typeof betterAuth> {
   const client = new MongoClient(MONGODB_URI, {
     serverSelectionTimeoutMS: 10000,
     connectTimeoutMS: 10000,
@@ -133,15 +101,15 @@ function createAuth() {
         httpOnly: true,
       },
     },
-    plugins: [passwordPolicy(), nextCookies()],
+    plugins: [nextCookies()],
   });
 
   cache.client = client;
-  cache.auth = auth;
-  return auth;
+  cache.auth = auth as unknown as ReturnType<typeof betterAuth>;
+  return cache.auth;
 }
 
-export function getAuth() {
+export function getAuth(): ReturnType<typeof betterAuth> {
   if (cache.auth) return cache.auth;
   return createAuth();
 }
