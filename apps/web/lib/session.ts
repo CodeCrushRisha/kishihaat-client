@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { getAuth } from "@/lib/auth";
 import { dashboardPath, type Role } from "@/lib/roles";
 
 export type SessionUser = {
@@ -25,6 +25,7 @@ const safeNext = (next: string | null | undefined): string | null =>
 
 /** Cached server-side session lookup (React `cache` dedupes per request). */
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
+  const auth = await getAuth();
   const session = await auth.api.getSession({ headers: await headers() });
   const user = session?.user;
   if (!user) return null;

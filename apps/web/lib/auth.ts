@@ -43,7 +43,6 @@ async function createAuth(): Promise<ReturnType<typeof betterAuth>> {
     minPoolSize: 0,
   });
 
-  // BetterAuth তৈরির আগে কানেকশন await করুন — TopologyClosedError প্রতিরোধ করে
   await client.connect();
 
   const reset = () => {
@@ -116,3 +115,5 @@ export async function getAuth(): Promise<ReturnType<typeof betterAuth>> {
   if (cache.auth) return cache.auth;
   return createAuth();
 }
+
+export type Auth = ReturnType<typeof betterAuth>;
